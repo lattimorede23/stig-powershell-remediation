@@ -1,56 +1,63 @@
-# STIG PowerShell Remediation
+# STIG PowerShell Audit & Remediation
 
-Automated PowerShell script that audits and remediates Windows 11 endpoints against the **DISA STIG V2R7** baseline. It checks each control, remediates it if non-compliant, and exports a timestamped before/after compliance report as CSV.
+![Language: PowerShell](https://img.shields.io/badge/Language-PowerShell-5391fe?style=flat-square) ![Platform: Windows 11](https://img.shields.io/badge/Platform-Windows%2011-0078d4?style=flat-square) ![Framework: DISA STIG](https://img.shields.io/badge/Framework-DISA%20STIG-5266a5?style=flat-square)
 
-## What it does
+A PowerShell utility for selected Windows 11 security configuration checks based on the DISA STIG V2R7 lab. It records each observed setting, optionally applies supported fixes, rechecks the setting, and exports a timestamped CSV.
 
-For each control, the script:
-
-1. Reads the current ("before") state of the relevant registry key, policy, or account setting.
-2. Compares it against the STIG-required value.
-3. Remediates the setting if it is out of compliance.
-4. Logs the before/after state and status (`COMPLIANT`, `REMEDIATED`, or `OPEN FINDING`) to a report object.
-
-On completion, the full report is exported to `C:\STIG_Remediation_Report_<timestamp>.csv` and printed to the console.
+| 9 checks | Audit-only by default | CSV reporting |
+| :---: | :---: | :---: |
+| 8 shared with the lab; 1 additional | Explicit opt-in for changes | Before / after / status |
 
 ## Controls covered
 
-| STIG ID | Control |
-|---|---|
-| WN11-00-000031 | BitLocker pre-boot PIN required |
-| WN11-00-000032 | BitLocker minimum PIN length (6+) |
-| WN11-00-000036 | Account lockout threshold (≤ 3 attempts) |
-| WN11-SO-000020 | Restrict anonymous access to SAM |
-| WN11-00-000060 | Built-in Administrator account renamed |
-| WN11-00-000065 | Guest account disabled |
-| WN11-00-000085 | Guest account renamed |
-| WN11-AU-000500 | Audit logon events (success and failure) |
-| WN11-00-000055 | No alternate operating systems on boot menu |
+| STIG ID | Check | Scope |
+|---|---|---|
+| WN11-00-000031 | BitLocker pre-boot PIN | Policy settings only |
+| WN11-00-000032 | BitLocker minimum PIN length | Policy settings only |
+| WN11-00-000036 | Account lockout threshold | Audit and optional fix |
+| WN11-SO-000020 | Restrict anonymous SAM enumeration | Audit and optional fix |
+| WN11-00-000060 | Built-in Administrator renamed | Audit and optional fix |
+| WN11-00-000065 | Guest account disabled | Additional check outside the ten-control lab |
+| WN11-00-000085 | Guest account renamed | Audit and optional fix |
+| WN11-AU-000500 | Audit logon events | Audit and optional fix |
+| WN11-00-000055 | Alternate OS boot restriction | Manual review; no boot changes |
 
-That's 9 of the 10 controls in the Windows 11 STIG lab scope. WN11-00-000055 is audited but flagged as an **OPEN FINDING** requiring manual remediation if multiple boot entries are detected, since removing boot entries automatically carries risk of breaking the system.
+**Excluded from automation:** WN11-00-000030 (full-disk encryption) and WN11-00-000035 (application allowlisting). Both require separate checks and are not counted as compliant by this script.
 
-## Excluded control
+See the [manual Windows 11 STIG hardening lab](https://github.com/lattimorede23/windows11-stig-hardening-lab) for findings and evidence.
 
-**WN11-00-000030** (BitLocker full-disk encryption) is intentionally excluded. BitLocker cannot be enforced via script in a VM lab environment without physical TPM hardware, so it is documented as **Not a Finding** in the accompanying STIG audit report. The reason is also noted directly in the script comments above the BitLocker-related checks.
+## Usage
 
-## How to run
+Run [Invoke-STIGRemediation.ps1](./Invoke-STIGRemediation.ps1) from an elevated 64-bit PowerShell console on a disposable English-language Windows 11 lab VM. Take a recovery snapshot first. Do not run remediation on a production or managed endpoint.
 
-1. Copy `Invoke-STIGRemediation.ps1` to the target Windows 11 machine.
-2. Open PowerShell **as Administrator**.
-3. Run:
+```powershell
+# Audit settings without changing them
+.\Invoke-STIGRemediation.ps1
 
-   ```powershell
-   .\Invoke-STIGRemediation.ps1
-   ```
+# Preview proposed configuration changes
+.\Invoke-STIGRemediation.ps1 -Remediate -WhatIf
 
-4. Review the console output and the generated CSV report at `C:\STIG_Remediation_Report_<timestamp>.csv`.
+# Explicitly apply supported changes and recheck the settings
+.\Invoke-STIGRemediation.ps1 -Remediate -Confirm
+```
 
-## Framework
+Reports are written to the current directory by default. Specify an existing directory with `-OutputDirectory`. Both modes create a CSV file.
 
-- DISA STIG V2R7 (Windows 11)
-- NIST SP 800-53 Rev 5
+## Report format
 
-## Author
+The following rows are **illustrative examples**, not a captured execution or evidence of successful remediation.
 
-Derrick Lattimore Jr.
+```csv
+STIG_ID,Control,Before,After,Status,Timestamp
+WN11-00-000036,Account Lockout Threshold,10,3,REMEDIATED,YYYY-MM-DD_HH-mm-ss
+WN11-SO-000020,Restrict Anonymous SAM,1,1,COMPLIANT,YYYY-MM-DD_HH-mm-ss
+WN11-00-000055,No Alternate OS,1 Windows boot loader(s),Manual boot configuration and firmware review required,REVIEW REQUIRED,YYYY-MM-DD_HH-mm-ss
+```
 
+A policy setting alone does not demonstrate live BitLocker protection. Policy-only checks are marked **POLICY CONFIGURED - VERIFY ENFORCEMENT** rather than compliant. Errors and inconclusive checks are marked **REVIEW REQUIRED**.
+
+## Validation and limitations
+
+The companion lab contains the original manual assessment evidence. The revised audit-only mode, verification logic and CSV export require execution testing in a Windows 11 VM before operational use. This tool is not a full STIG scanner, does not establish system-wide compliance, and does not replace manual review or SCAP results.
+
+**Author:** Derrick Lattimore Jr.
